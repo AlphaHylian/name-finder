@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Name Finder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful but tidy, a tool that feels like part of the game
+   IDEA: a crafting table: you set the recipe on the left, finished name tags drop out on the right
+   PICTURE: the results grid of blocky name tags, popping in as they are found
+   COLOUR and TYPE: grass green + dirt brown band, gold accent; Inter throughout
+   LAYOUT: grass band header with live counters, controls column | results, stacks under 820px */
+:root{color-scheme:light dark;--cline:light-dark(#4a8024,#6aab3c);
+--bg:light-dark(#f5f6f1,#171a16);--panel:light-dark(#ffffff,#22261f);--ink:light-dark(#1d2118,#ecefe6);--mute:light-dark(#5f6656,#a3ab98);
+--line:light-dark(#d6dacd,#363c31);--grass:#5c9a2f;--grass2:#4a8024;--dirt:#7b5232;--dirt2:#5e3d24;--gold:#f4c430;--gold2:#c99a10;
+--tile:light-dark(#eef6e6,#26331e);--tileline:light-dark(#9cc77a,#4f7a35);--bad:#c0392b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.px{font-family:Inter,system-ui,sans-serif;font-weight:700}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+select.txt{text-transform:none;appearance:auto;cursor:pointer}
+.hbtn{min-height:44px;padding:0 16px;border:0;background:rgba(0,0,0,.18);color:#fff;font:600 15px Inter,system-ui,sans-serif;cursor:pointer;box-shadow:inset 2px 2px 0 rgba(255,255,255,.15),inset -2px -2px 0 rgba(0,0,0,.2)}
+.hbtn:hover{background:rgba(0,0,0,.28)}
+.exp{position:relative}
+.menu{position:absolute;right:0;top:calc(100% + 6px);z-index:5;background:var(--panel);border:2px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.18);min-width:240px;display:grid}
+.menu button{border:0;background:none;text-align:left;padding:10px 14px;cursor:pointer;font-weight:600;min-height:44px}
+.menu button:hover,.menu button:focus-visible{background:var(--tile)}
+.menu small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.menu hr{border:0;border-top:2px solid var(--line);margin:0}
+.veil{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:20;padding:16px}
+.sheet{background:var(--panel);border:2px solid var(--line);max-width:440px;width:100%;padding:24px}
+.sheet h3{margin:0 0 6px;font-size:22px}
+.sheet p{margin:0 0 14px;color:var(--mute)}
+.sheet .url{font:600 18px Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:2px solid var(--line);padding:10px 12px;overflow-wrap:anywhere;margin-bottom:14px}
+.qr{display:grid;place-items:center;margin:0 auto 14px;width:200px;height:200px;background:#fff;padding:10px}
+.qr svg{width:100%;height:100%}
+.sheet .row{justify-content:flex-end}
+.go2{min-height:44px;padding:0 18px;border:0;cursor:pointer;font-weight:700;background:var(--grass);color:#fff}
+.eta{font-weight:600;color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" defer></script>
+</head>
+<body>
+
+<style>
+header{background:var(--grass);color:#fff;border-bottom:14px solid var(--dirt);box-shadow:inset 0 -6px 0 var(--grass2);position:relative}
+header::after{content:"";position:absolute;left:0;right:0;bottom:-14px;height:14px;background:repeating-linear-gradient(90deg,transparent 0 22px,var(--dirt2) 22px 30px,transparent 30px 52px,rgba(0,0,0,.18) 52px 58px);pointer-events:none}
+.hd{max-width:1240px;margin:0 auto;padding:22px max(4vw,16px) 26px;display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between}
+h1{margin:0;font-size:clamp(32px,5vw,46px);line-height:1.05;font-weight:700;letter-spacing:-.02em}
+.sub{margin:6px 0 0;opacity:.92;max-width:52ch}
+.counters{display:flex;gap:10px;flex-wrap:wrap}
+.ctr{background:rgba(0,0,0,.18);padding:8px 14px;min-width:96px;box-shadow:inset 2px 2px 0 rgba(255,255,255,.15),inset -2px -2px 0 rgba(0,0,0,.2)}
+.ctr b{display:block;font-size:26px;line-height:1.1}.ctr span{font-size:13px;opacity:.9}
+</style>
+<header><div class="hd">
+  <div><h1 class="px">Name Finder</h1><p class="sub">Find Minecraft usernames nobody owns yet: real words, made-up names you can say, or random letters.</p></div>
+  <div class="counters" aria-live="polite">
+    <button class="hbtn" id="phoneBtn" hidden>Use on phone</button>
+    <div class="ctr"><b class="px" id="cFound">0</b><span>available</span></div>
+    <div class="ctr"><b class="px" id="cChecked">0</b><span>checked</span></div>
+    <div class="ctr"><b class="px" id="cSaved">0</b><span>saved</span></div>
+    <div class="ctr"><b class="px" id="cTime">0:00</b><span>elapsed</span></div>
+  </div>
+</div></header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:28px max(4vw,16px) 40px;display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:2px solid var(--line);padding:20px}
+.ctl h2{font-size:13px;font-weight:600;color:var(--mute);margin:20px 0 8px}
+.ctl h2:first-child{margin-top:0}
+.modes{display:grid;gap:8px}
+.mode{display:flex;gap:12px;align-items:center;text-align:left;width:100%;padding:12px 14px;min-height:56px;background:var(--bg);border:2px solid var(--line);cursor:pointer}
+.mode[aria-checked=true]{border-color:var(--grass);background:var(--tile);box-shadow:inset 4px 0 0 var(--grass)}
+.mode .ic{width:30px;height:30px;flex:none;display:grid;place-items:center;background:var(--dirt);color:#fff;font-size:15px}
+.mode[aria-checked=true] .ic{background:var(--grass)}
+.mode b{display:block;font-weight:600}.mode small{color:var(--mute);font-size:13px}
+.seg{display:inline-flex;border:2px solid var(--line);margin-bottom:10px}
+.seg button{border:0;background:none;padding:6px 14px;min-height:40px;cursor:pointer;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--grass);color:#fff}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.step{display:inline-flex;align-items:center;border:2px solid var(--line);background:var(--bg)}
+.step button{width:44px;height:44px;border:0;background:none;font-size:20px;cursor:pointer}
+.step button:hover{background:var(--tile)}
+.step input{width:52px;height:44px;border:0;background:none;text-align:center;font-size:18px;font-family:Inter,system-ui,sans-serif;-moz-appearance:textfield}
+.step input::-webkit-inner-spin-button{display:none}
+.lbl{font-size:13px;color:var(--mute);display:block;margin-bottom:4px}
+.hint{font-size:13px;color:var(--mute);margin:8px 0 0}.hint.warn{color:var(--bad)}
+.chk{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--grass)}
+details{margin-top:18px;border-top:2px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+.txt{width:100%;height:44px;padding:0 12px;border:2px solid var(--line);background:var(--bg);font-size:16px;text-transform:lowercase}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.preview{margin-top:18px;padding:12px;background:var(--bg);border:2px dashed var(--line)}
+.preview .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.preview .chips span{font-family:Inter,system-ui,sans-serif;background:var(--panel);border:1px solid var(--line);padding:2px 8px;font-size:15px}
+.preview .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.link{background:none;border:0;color:var(--grass);font-weight:600;cursor:pointer;padding:4px;font-size:14px}
+.go{margin-top:18px;width:100%;min-height:56px;border:0;cursor:pointer;font-family:Inter,system-ui,sans-serif;font-size:20px;font-weight:700;background:var(--gold);color:#2b2100;box-shadow:inset 3px 3px 0 rgba(255,255,255,.45),inset -4px -4px 0 var(--gold2)}
+.go:active{box-shadow:inset 4px 4px 0 var(--gold2)}
+.go.stop{background:var(--dirt);color:#fff;box-shadow:inset 3px 3px 0 rgba(255,255,255,.2),inset -4px -4px 0 var(--dirt2)}
+.keys{font-size:12px;color:var(--mute);text-align:center;margin:8px 0 0}
+</style>
+<main>
+<section class="card ctl" aria-label="Search settings">
+  <h2>What kind of name?</h2>
+  <div class="modes" role="radiogroup" id="modes">
+    <button class="mode" role="radio" data-mode="words"><span class="ic px">Aa</span><span><b>Real words</b><small>From the English dictionary, like "Lantern"</small></span></button>
+    <button class="mode" role="radio" data-mode="pron"><span class="ic px">Zz</span><span><b>Made-up but sayable</b><small>Not real words, still pronounceable, like "Wemmbu"</small></span></button>
+    <button class="mode" role="radio" data-mode="random"><span class="ic px">#</span><span><b>Random</b><small>Any letters, optionally numbers, like "qx7v"</small></span></button>
+  </div>
+
+  <h2>Length</h2>
+  <div class="seg" role="group" aria-label="Length type"><button data-len="exact">Exact</button><button data-len="range">Range</button></div>
+  <div class="row" id="lenExact">
+    <div class="step"><button data-step="exact:-1" aria-label="Shorter">−</button><input id="exact" type="number" min="3" max="16" aria-label="Exact length"><button data-step="exact:1" aria-label="Longer">+</button></div>
+    <span class="lbl" style="margin:0">characters</span>
+  </div>
+  <div class="row" id="lenRange" hidden>
+    <div><span class="lbl">From</span><div class="step"><button data-step="min:-1" aria-label="Lower minimum">−</button><input id="min" type="number" min="3" max="16" aria-label="Minimum length"><button data-step="min:1" aria-label="Raise minimum">+</button></div></div>
+    <div><span class="lbl">To</span><div class="step"><button data-step="max:-1" aria-label="Lower maximum">−</button><input id="max" type="number" min="3" max="16" aria-label="Maximum length"><button data-step="max:1" aria-label="Raise maximum">+</button></div></div>
+  </div>
+  <p class="hint" id="lenHint"></p>
+
+  <div id="wordOpts">
+    <h2>Which words?</h2>
+    <div class="seg" role="group" aria-label="Word list"><button data-list="common">Everyday words</button><button data-list="all">Full dictionary</button></div>
+    <label class="chk"><input type="checkbox" id="prioritize"> Prioritise familiar, easy-to-say words</label>
+    <label class="lbl" for="topN">Frequency pool (top N per length)</label>
+    <select class="txt" id="topN"><option value="0">All words</option><option value="100">Top 100 per length</option><option value="500">Top 500 per length</option><option value="1000">Top 1,000 per length</option></select>
+    <p class="hint">Ranked by approximate word frequency; a range includes up to N words at each length.</p>
+    <p class="hint">Everyday words are almost all taken. The full dictionary has far more free ones.</p>
+  </div>
+  <div id="randOpts" hidden>
+    <h2>Characters</h2>
+    <label class="chk"><input type="checkbox" id="digits"> Include numbers 0–9</label>
+    <label class="chk"><input type="checkbox" id="underscore"> Include underscore _</label>
+  </div>
+
+  <details id="filters">
+    <summary>More filters</summary>
+    <label class="chk"><input type="checkbox" id="skipLocked"> Skip tracked locked names</label>
+    <p class="hint" id="lockHint">Uses a public list of names in their cooldown (they look free but can't be claimed yet). It only tracks some names.</p>
+    <div class="grid3">
+      <label><span class="lbl">Starts with</span><input class="txt" id="starts" maxlength="12" autocomplete="off"></label>
+      <label><span class="lbl">Contains</span><input class="txt" id="contains" maxlength="12" autocomplete="off"></label>
+      <label><span class="lbl">Ends with</span><input class="txt" id="ends" maxlength="12" autocomplete="off"></label>
+    </div>
+  </details>
+
+  <div id="exhaustiveOpts" hidden>
+    <h2>Search scope</h2>
+    <label class="chk"><input type="checkbox" id="exhaustive"> Check every matching candidate</label>
+    <p class="hint" id="exHint"></p>
+  </div>
+  <div id="countOpts">
+    <h2>How many to find</h2>
+    <div class="row">
+      <div class="step"><button data-step="count:-5" aria-label="Fewer">−</button><input id="count" type="number" min="1" max="500" aria-label="How many names"><button data-step="count:5" aria-label="More">+</button></div>
+    </div>
+  </div>
+
+  <div class="preview" aria-live="polite">
+    <div class="top"><span class="lbl" style="margin:0" id="pvLabel">Example candidates</span><button class="link" id="reroll">Shuffle</button></div>
+    <div class="chips" id="pvChips"></div>
+  </div>
+
+  <button class="go" id="go">Find names</button>
+  <p class="hint" id="pausedNote" hidden>Resume carries on with the paused search's own settings, even if you've changed them since.</p>
+  <button class="link" id="newSearch" hidden style="display:block;margin:6px auto 0">Start a new search instead</button>
+  <p class="keys">Enter to start or resume · Esc to pause · progress saves automatically</p>
+</section>
+
+<style>
+.res{display:flex;flex-direction:column;gap:14px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.tabs{display:flex;border:2px solid var(--line)}
+.tabs button{border:0;background:var(--panel);padding:8px 16px;min-height:44px;cursor:pointer;font-weight:600}
+.tabs button[aria-selected=true]{background:var(--dirt);color:#fff}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.btn{min-height:44px;padding:0 14px;border:2px solid var(--line);background:var(--panel);cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--grass)}
+.status{display:flex;align-items:center;gap:12px;font-size:15px}
+.meter{flex:1;height:14px;background:var(--panel);border:2px solid var(--line);position:relative;overflow:hidden}
+.meter i{position:absolute;inset:0 auto 0 0;width:0;background:repeating-linear-gradient(90deg,var(--grass) 0 10px,var(--grass2) 10px 12px);transition:width .3s}
+#stText{min-width:0;flex:2}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.tag{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;background:var(--tile);border:2px solid var(--tileline);padding:6px 6px 6px 14px;min-height:56px;box-shadow:inset -3px -3px 0 rgba(0,0,0,.07);animation:pop .35s ease-out}
+@keyframes pop{from{transform:translateY(-8px) scale(.96);opacity:0}}
+.tag .nm{flex:1;font-family:Inter,system-ui,sans-serif;font-size:19px;font-weight:600;white-space:nowrap;flex:1 0 auto;padding:6px 0;cursor:copy;background:none;border:0;text-align:left;padding:0}
+.tag .nm.l{font-size:17px}.tag .nm.xl{font-size:15px}
+.tag .acts2{display:flex;margin-left:auto}
+.ib{width:36px;height:40px;border:0;background:none;cursor:pointer;display:grid;place-items:center;color:var(--mute);text-decoration:none;font-size:18px}
+.ib:hover{color:var(--ink);background:rgba(0,0,0,.06)}
+.ib.on{color:var(--gold2)}
+.ib svg{width:18px;height:18px}
+.empty{padding:48px 20px;text-align:center;color:var(--mute);border:2px dashed var(--line)}
+.empty .blocks{display:flex;justify-content:center;gap:6px;margin-bottom:16px}
+.empty .blocks i{width:34px;height:34px;background:var(--grass);box-shadow:inset 0 -12px 0 var(--dirt),inset -4px -4px 0 rgba(0,0,0,.15)}
+.empty .blocks i:nth-child(2){transform:translateY(-10px)}
+.empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:4px}
+.note{font-size:13px;color:var(--mute);margin:0}
+.speed{border:2px solid var(--line);background:var(--panel);padding:0 16px}
+.speed>summary{font-weight:600;min-height:48px;display:flex;align-items:center;cursor:pointer}
+.speed[open]>summary{border-bottom:2px solid var(--line);margin-bottom:14px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media(max-width:560px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpis div{background:var(--bg);padding:10px 12px}
+.kpis b{display:block;font-size:22px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpis span{font-size:13px;color:var(--mute)}
+.chart{margin:16px 0 0}
+.chart figcaption{font-size:14px;font-weight:600;margin-bottom:6px}
+.chart .fig{position:relative;min-height:0;height:200px}
+.chart svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.chart svg{touch-action:none}
+.chart text{font:12px Inter,system-ui,sans-serif;fill:var(--mute)}
+.chart .grid{stroke:var(--line);stroke-width:1}
+.chart .ln{fill:none;stroke:var(--cline);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart .proj{fill:none;stroke:var(--cline);stroke-width:2;stroke-dasharray:6 5}
+.chart .target{stroke:var(--mute);stroke-width:1;stroke-dasharray:2 4}
+.chart .area{fill:var(--cline);opacity:.12}
+.chart .hair{stroke:var(--ink);stroke-width:1;opacity:.5}
+.chart .dot{fill:var(--cline);stroke:var(--panel);stroke-width:2}
+.chart .lbl{fill:var(--ink);font-weight:600}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 10px;font-size:13px;line-height:1.35;white-space:nowrap;z-index:2}
+.tip b{font-size:15px;display:block}
+.sptable{margin:14px 0 16px}.sptable summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:32px}
+.sptable table{border-collapse:collapse;width:100%;font-size:14px}
+.sptable th,.sptable td{text-align:right;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.sptable th:first-child,.sptable td:first-child{text-align:left}
+.rbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.rf{max-width:280px;text-transform:none}
+.pager{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.pager .btn{min-height:40px;padding:0 12px}
+.pager .btn:disabled{opacity:.4;cursor:default}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 18px;font-weight:600;opacity:0;transition:.2s;pointer-events:none;z-index:9}
+.toast.show{opacity:1;transform:translateX(-50%)}
+</style>
+<section class="res" aria-label="Results">
+  <div class="bar">
+    <div class="tabs" role="tablist"><button role="tab" data-tab="found" aria-selected="true">Results</button><button role="tab" data-tab="saved" aria-selected="false">Saved <span id="savedN"></span></button></div>
+    <div class="acts"><button class="btn" id="copyAll">Copy all</button><div class="exp"><button class="btn" id="exportBtn" aria-haspopup="menu" aria-expanded="false">Export ▾</button><div class="menu" id="exportMenu" role="menu" hidden><button role="menuitem" data-fmt="txt">Text file (.txt)<small>One name per line</small></button><button role="menuitem" data-fmt="csv">Spreadsheet (.csv)<small>Opens in Numbers, Excel or Google Sheets</small></button><hr><button role="menuitem" data-fmt="comma">Copy as one line<small>name1, name2, name3</small></button></div></div><button class="btn" id="clear">Clear</button></div>
+  </div>
+  <div class="status"><div class="meter" aria-hidden="true"><i id="meter"></i></div><span id="stText">Ready.</span></div>
+  <details class="speed" id="speedBox" hidden>
+    <summary>Speed &amp; finish time</summary>
+    <div class="kpis">
+      <div><b id="kNow">–</b><span>current speed</span></div>
+      <div><b id="kAvg">–</b><span>average speed</span></div>
+      <div><b id="kLeft">–</b><span>time left</span></div>
+      <div><b id="kEnd">–</b><span id="kEndLbl">finishes around</span></div>
+    </div>
+    <p class="hint" id="spNote"></p>
+    <figure class="chart"><figcaption>Names checked per second</figcaption><div class="fig" id="figRate"><svg role="img" aria-label="Search speed over time"></svg><div class="tip" hidden></div></div></figure>
+    <figure class="chart"><figcaption id="progCap">Progress, with the predicted finish</figcaption><div class="fig" id="figProg"><svg role="img" aria-label="Progress over time with prediction"></svg><div class="tip" hidden></div></div></figure>
+    <details class="sptable"><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Search time</th><th>Checked</th><th>Found</th><th>Speed (names/s)</th></tr></thead><tbody id="spRows"></tbody></table></div></details>
+  </details>
+  <div class="rbar" id="rbar">
+    <input class="txt rf" id="rf" type="search" placeholder="Search these results" autocomplete="off" aria-label="Search results">
+    <div class="pager"><span id="pgText"></span><button class="btn" id="pgPrev" aria-label="Newer names">‹ Newer</button><button class="btn" id="pgNext" aria-label="Older names">Older ›</button></div>
+  </div>
+  <div class="tiles" id="tiles"></div>
+  <p class="note">"Available" means no account owns the name. Mojang can still refuse some (filtered words, names someone just gave up), so double-check when you change yours. Click a name to copy it, the star saves it, the arrow opens it on NameMC.</p>
+</section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<div class="veil" id="phoneVeil" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="phTitle">
+  <h3 id="phTitle">Use on your phone</h3>
+  <p id="phText">Lets phones and other devices on the same Wi-Fi open Name Finder while it runs on this Mac. Only turn it on at home or on networks you trust.</p>
+  <div id="phOn" hidden><div class="qr" id="qr"></div><div class="url" id="phUrl"></div></div>
+  <div class="row"><button class="btn" id="phClose">Close</button><button class="go2" id="phToggle">Turn on</button></div>
+</div></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const VALID = /^[A-Za-z0-9_]{3,16}$/;
+const DEF = {mode:'pron',len:'exact',exact:6,min:4,max:7,list:'all',prioritize:false,topN:0,exhaustive:false,skipLocked:false,digits:false,underscore:false,starts:'',contains:'',ends:'',count:20};
+let S = {...DEF};
+const LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname);
+try { Object.assign(S, JSON.parse(localStorage.getItem('mcnf:s') || '{}')); } catch(e){}
+if (!S.v2) { S.prioritize = false; S.v2 = true; }
+let saved = [];
+try { saved = JSON.parse(localStorage.getItem('mcnf:saved') || '[]'); } catch(e){}
+let found = [], checked = 0, running = false, tab = 'found';
+let sess = null;            // the current or paused search: settings, position, results
+const wordCache = {};
+let lockedCache = null, curStream = null, runStart = 0, runChecked0 = 0, rateStart = 0;
+
+let saveTimer = null, loaded = !LOCAL;
+// state.json holds only settings, starred names and where the search is up to (a few KB).
+// Found names go to a separate file, appended a batch at a time, so saving never rewrites them.
+let seq = Date.now(), writes = Promise.resolve();
+function snapshot(extra){ return JSON.stringify(Object.assign({version: 5, seq: ++seq, settings: S, saved}, extra || {})); }
+function post(extra){
+  if (!LOCAL || !loaded) return writes;
+  const body = snapshot(extra);  // built now, sent in order
+  writes = writes.then(() => fetch('/api/state', {method: 'POST', body})).catch(() => {});
+  return writes;
+}
+function saveNow(){
+  clearTimeout(saveTimer); saveTimer = null;
+  try { localStorage.setItem('mcnf:s', JSON.stringify(S)); localStorage.setItem('mcnf:saved', JSON.stringify(saved)); } catch(e){}
+  return post();
+}
+function saveSoon(){ if (!saveTimer) saveTimer = setTimeout(saveNow, 1500); }
+const store = saveSoon;
+addEventListener('pagehide', () => { if (LOCAL && loaded) navigator.sendBeacon('/api/state', snapshot()); });
+const cap = n => n.charAt(0).toUpperCase() + n.slice(1);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('show'),1400); }
+const appApi = () => window.pywebview && window.pywebview.api;
+async function copy(t, msg){
+  try { if (appApi()) await appApi().copy(t); else await navigator.clipboard.writeText(t); toast(msg || 'Copied ' + t); }
+  catch(e){ toast('Could not copy'); }
+}
+function fmtDur(sec){
+  if (!isFinite(sec)) return '';
+  if (sec < 90) return Math.max(1, Math.round(sec)) + ' seconds';
+  const m = Math.round(sec / 60); if (m < 90) return m + ' minutes';
+  const h = sec / 3600; if (h < 48) return (h < 10 ? h.toFixed(1) : Math.round(h)) + ' hours';
+  const d = Math.floor(h / 24); return d + ' days ' + Math.round(h - d * 24) + ' hours';
+}
+function fmtClock(ms){
+  const t = Math.floor(ms / 1000), d = Math.floor(t / 86400), h = Math.floor(t / 3600) % 24, m = Math.floor(t / 60) % 60, sec = t % 60;
+  const mmss = String(m).padStart(h || d ? 2 : 1, '0') + ':' + String(sec).padStart(2, '0');
+  return (d ? d + 'd ' : '') + (h || d ? (d ? String(h).padStart(2, '0') : h) + ':' : '') + mmss;
+}
+function fmtSpent(ms){ const s = ms / 1000; return s < 60 ? Math.round(s) + ' seconds' : fmtDur(s); }
+let elapsedMs = () => 0;
+const SAFE_RATE = 10; // names per second at Mojang's documented limit (600 lookups / 10 min, 10 names each)
+
+/* ---------- pronounceable generator ---------- */
+const rep = (s, k) => Array(k).fill(s.split('')).flat();
+const ONSETS = [...rep('bcdfghjklmnprstvwyz',3),'bl','br','ch','cl','cr','dr','fl','fr','gl','gr','kr','pl','pr','qu','sh','sk','sl','sm','sn','sp','st','sw','th','tr','vr','wr','zh'];
+const VOWELS = [...rep('aeiou',6),'y','ai','ay','ea','ee','ei','ie','oa','oo','ou','oy'];
+const CODAS = [...rep('bdgklmnprstxz',2),'ck','ft','ld','lk','ll','lt','mb','mm','mp','nd','ng','nk','nn','nt','rk','rn','rt','sh','sk','ss','st','th','tt','zz'];
+const CL = new Set(ONSETS.filter(o => o.length === 2));
+const START3 = new Set(['str','spr','scr','spl','thr','shr','chr','squ']);
+const END2 = new Set([...CODAS.filter(c => c.length === 2),'ch','rd','rm','rp','lf','lp','ps','ts','ks']);
+function sayable(n){
+  if (!/^[a-z]+$/.test(n) || !/[aeiouy]/.test(n)) return false;
+  if (/(.)\1\1/.test(n) || /[aeiou]{3,}/.test(n) || /q(?!u)/.test(n) || 'jvq'.includes(n.at(-1))) return false;
+  if (/^(ee|ie|ea|oa|ue|ay|ey)/.test(n) || /[aeiou]y([^aeiouy]{2}|[^aeiouyds]$)/.test(n)) return false;
+  for (const m of n.matchAll(/[^aeiouy]+/g)) {
+    const r = m[0]; if (r.length === 1) continue;
+    if (m.index === 0) { if (!CL.has(r) && !START3.has(r)) return false; }
+    else if (m.index + r.length === n.length) { if (r.length > 2 || !END2.has(r)) return false; }
+    else {
+      if (r.length > 3) return false;
+      const h = r.indexOf('h', 1); if (h > 0 && !'cstpwz'.includes(r[h-1])) return false;
+      if (r.length === 3 && !(r[0] === r[1] || ('lmnrs'.includes(r[0]) && CL.has(r.slice(1))))) return false;
+    }
+  }
+  return true;
+}
+// Lightweight English phonotactics heuristic; higher scores generally mean
+// smoother, more familiar letter patterns. It ranks candidates, not pronunciation.
+function pronounceScore(n){
+  let score = 0;
+  const vowels = n.match(/[aeiouy]+/g) || [];
+  score += Math.min(vowels.length, 4) * 2;
+  if (/^[aeiou]/.test(n)) score += 1;
+  if (/[aeiou]$/.test(n)) score += 2;
+  if (/(.)\1/.test(n)) score -= 2;
+  if (/(.)\1\1/.test(n)) score -= 5;
+  if (/q(?!u)/.test(n)) score -= 5;
+  for (const m of n.matchAll(/[^aeiouy]+/g)) {
+    const cluster = m[0];
+    if (cluster.length === 1) continue;
+    if (m.index === 0) score += CL.has(cluster) || START3.has(cluster) ? 2 : -cluster.length * 2;
+    else if (m.index + cluster.length === n.length) score += END2.has(cluster) ? 1 : -cluster.length * 2;
+    else score -= cluster.length * 2;
+  }
+  if (/(.)[aeiouy]\1/.test(n)) score -= 2;
+  return score;
+}
+function mulberry32(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const pick = (a, r) => a[Math.floor(r() * a.length)];
+function makePron(mn, r = Math.random){
+  let s = '';
+  while (s.length < mn) {
+    if (!s || r() < .75) s += pick(ONSETS, r);
+    s += pick(VOWELS, r);
+    if (r() < .45) s += pick(CODAS, r);
+  }
+  return s;
+}
+function randomAlphabet(c = S){ return 'abcdefghijklmnopqrstuvwxyz' + (c.digits ? '0123456789' : '') + (c.underscore ? '_' : ''); }
+function makeRandom(mn, mx, c = S, r = Math.random){
+  const ch = randomAlphabet(c).split('');
+  const L = mn + Math.floor(r() * (mx - mn + 1));
+  let s = ''; for (let i = 0; i < L; i++) s += pick(ch, r); return s;
+}
+const range = (c = S) => c.len === 'exact' ? [c.exact, c.exact] : [Math.min(c.min, c.max), Math.max(c.min, c.max)];
+function fits(n, c = S){
+  const [mn, mx] = range(c), l = n.toLowerCase();
+  return l.length >= mn && l.length <= mx && l.startsWith(c.starts) && l.endsWith(c.ends) && l.includes(c.contains);
+}
+function exhaustiveRandom(c){
+  // Walks every name of each length as  starts + middle + ends, so a prefix or suffix
+  // shrinks the work instead of being filtered out afterwards. Position can be saved and restored.
+  const [mn, mx] = range(c), A = randomAlphabet(c).split(''), pre = c.starts, suf = c.ends, plans = [];
+  for (let L = mn; L <= mx; L++) { const m = L - pre.length - suf.length; if (m >= 0) plans.push({m, size: Math.pow(A.length, m)}); }
+  let pi = 0, idx = 0, pos = 0;
+  return {
+    size: plans.reduce((t, p) => t + p.size, 0),
+    get pos(){ return pos; },
+    next(){
+      while (pi < plans.length) {
+        const p = plans[pi];
+        if (idx >= p.size) { pi++; idx = 0; continue; }
+        let k = idx++, mid = '';
+        for (let i = 0; i < p.m; i++) { mid = A[k % A.length] + mid; k = Math.floor(k / A.length); }
+        pos++;
+        const n = pre + mid + suf;
+        if (n.includes(c.contains)) return n;
+      }
+      return null;
+    },
+    save: () => ({pi, idx, pos}),
+    restore(st){ pi = st.pi; idx = st.idx; pos = st.pos; },
+  };
+}
+function exhaustiveSize(c = S){
+  const [mn, mx] = range(c), A = randomAlphabet(c).length;
+  let t = 0; for (let L = mn; L <= mx; L++) { const m = L - c.starts.length - c.ends.length; if (m >= 0) t += Math.pow(A, m); }
+  return t;
+}
+
+/* ---------- word lists (served by the local app) ---------- */
+let lockedOk = null;
+async function lockedNames(){
+  if (!lockedCache) {
+    lockedCache = fetch('/api/locked').then(async r => {
+      const data = await r.json(); if (!r.ok) throw 0;
+      lockedOk = true; $('lockHint').textContent = 'Skips names a public tracker lists as in their cooldown (they look free but can\'t be claimed yet). It\'s tracking ' + data.names.length + ' right now, so it only catches a few.';
+      return new Set(data.names);
+    }).catch(() => {
+      lockedOk = false; lockedCache = null; $('lockHint').textContent = 'Couldn\'t reach the cooldown tracker, so nothing is being skipped. Searches still work.';
+      return new Set();
+    });
+  }
+  return lockedCache;
+}
+async function words(kind){
+  if (!wordCache[kind]) wordCache[kind] = fetch('/api/words/' + kind).then(r => { if (!r.ok) throw 0; return r.text(); })
+    .then(t => [...new Set(t.split(/\r?\n/).map(w => w.trim().toLowerCase()).filter(w => /^[a-z]+$/.test(w)))])
+    .catch(e => { delete wordCache[kind]; throw e; });
+  return wordCache[kind];
+}
+
+/* Candidate stream for settings c. The same settings + seed always produce the same
+   sequence, so save() / restore() can pick a search up exactly where it stopped. */
+async function stream(c = S, seed = (Math.random() * 4294967296) >>> 0, resumeAt = null){
+  const r = mulberry32(seed);
+  const locked = c.skipLocked ? await lockedNames() : new Set();
+  let inner;
+  if (c.mode === 'words') {
+    const source = await words(c.list), eligible = source.filter(n => fits(n, c));
+    const common = await words('common'), rank = new Map(common.map((word, i) => [word, i]));
+    let list = eligible;
+    if (c.topN > 0) {
+      const inList = new Set(eligible), picked = new Set(), [mn, mx] = range(c);
+      for (let length = mn; length <= mx; length++) {
+        let count = 0;
+        for (const word of common) {
+          if (word.length !== length || !inList.has(word)) continue;
+          picked.add(word);
+          if (++count >= c.topN) break;
+        }
+      }
+      list = eligible.filter(word => picked.has(word));
+    }
+    if (c.prioritize || c.topN > 0) list.sort((a, b) => {
+      const ar = rank.has(a) ? rank.get(a) : Infinity, br = rank.has(b) ? rank.get(b) : Infinity;
+      return ar - br || pronounceScore(b) - pronounceScore(a) || (a < b ? -1 : a > b ? 1 : 0);
+    });
+    else { list.sort(); for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } }
+    let i = 0;
+    inner = {size: list.length, get pos(){ return i; }, next: () => i < list.length ? list[i++] : null, save: () => ({i}), restore(st){ i = st.i; }};
+  } else if (c.mode === 'random' && c.exhaustive) {
+    inner = exhaustiveRandom(c);
+  } else {
+    let real = new Set();
+    if (c.mode === 'pron') { try { real = new Set(await words('all')); } catch(e){} }
+    const [mn, mx] = range(c), seen = new Set();
+    let taken = 0;
+    const raw = () => {
+      for (let t = 0; t < 40000; t++) {
+        const n = c.mode === 'pron' ? makePron(mn, r) : makeRandom(mn, mx, c, r);
+        if (seen.has(n) || !fits(n, c)) continue;
+        if (c.mode === 'pron' && (!sayable(n) || real.has(n))) continue;
+        seen.add(n); taken++; return n;
+      }
+      return null;
+    };
+    inner = {size: Infinity, pos: undefined, next: raw, save: () => ({taken}), restore(st){ while (taken < st.taken && raw() !== null); }};
+  }
+  if (resumeAt) inner.restore(resumeAt);
+  return {
+    size: inner.size,
+    get pos(){ return inner.pos; },
+    next(){ let n; while ((n = inner.next()) !== null) if (!locked.has(n)) return n; return null; },
+    save: () => inner.save(),
+  };
+}
+
+/* ---------- rendering ---------- */
+const ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12"/><path d="M4 16V4h12"/></svg>';
+const ICON_OUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>';
+function tagEl(n){
+  const d = document.createElement('div'); d.className = 'tag';
+  const on = saved.includes(n);
+  d.innerHTML = `<button class="nm" title="Copy"></button><span class="acts2"><button class="ib" data-a="copy" title="Copy">${ICON_COPY}</button><button class="ib${on?' on':''}" data-a="star" title="${on?'Unsave':'Save'}" aria-pressed="${on}">${on?'★':'☆'}</button><a class="ib" target="_blank" rel="noopener" title="Open on NameMC">${ICON_OUT}</a></span>`;
+  const nm = d.querySelector('.nm'); nm.textContent = n; nm.title = 'Copy ' + n; if (n.length > 12) nm.classList.add('xl'); else if (n.length > 9) nm.classList.add('l');
+  d.querySelector('a').href = 'https://namemc.com/search?q=' + encodeURIComponent(n);
+  d.dataset.n = n; return d;
+}
+function emptyEl(){
+  const d = document.createElement('div'); d.className = 'empty';
+  d.innerHTML = tab === 'saved'
+    ? '<div class="blocks"><i></i></div><b>No saved names yet</b>Tap the star on a name to keep it here.'
+    : rfText ? '<b>No results match that search</b>' : '<div class="blocks"><i></i><i></i><i></i></div><b>Your free names will drop in here</b>Pick a kind of name and a length, then hit Find names.';
+  return d;
+}
+// Only one page of tiles is ever on screen, so a search with hundreds of thousands
+// of results uses the same memory as one with fifty.
+const PAGE = 240;
+let page = 0, rfText = '', view = null;
+function viewList(){
+  if (view) return view;
+  const src = tab === 'saved' ? saved : found, q = rfText.toLowerCase();
+  const out = [];
+  if (tab === 'saved') { for (const n of src) if (!q || n.toLowerCase().includes(q)) out.push(n); }
+  else for (let i = src.length - 1; i >= 0; i--) { const n = src[i]; if (!q || n.toLowerCase().includes(q)) out.push(n); }  // newest first
+  return (view = out);
+}
+function pagerText(){
+  const total = viewList().length, pages = Math.max(1, Math.ceil(total / PAGE));
+  page = Math.min(page, pages - 1);
+  const a = total ? page * PAGE + 1 : 0, b = Math.min(total, (page + 1) * PAGE);
+  $('pgText').textContent = total ? a.toLocaleString() + '–' + b.toLocaleString() + ' of ' + total.toLocaleString() + (rfText ? ' matching' : '') : (rfText ? 'No matches' : '');
+  $('pgPrev').disabled = page === 0; $('pgNext').disabled = page >= pages - 1;
+  $('rbar').hidden = !(tab === 'saved' ? saved : found).length;
+}
+function renderTiles(){
+  view = null;
+  const list = viewList(), box = $('tiles');
+  pagerText();
+  const slice = list.slice(page * PAGE, (page + 1) * PAGE);
+  box.replaceChildren(...(slice.length ? slice.map(tagEl) : [emptyEl()]));
+}
+// New names during a search: only touch the screen if the newest page is showing.
+function addLive(names){
+  if (tab !== 'found') return;
+  if (rfText || page !== 0) { view = null; pagerText(); return; }
+  view = null;
+  const box = $('tiles');
+  if (box.querySelector('.empty')) box.replaceChildren();
+  for (const n of names) box.prepend(tagEl(n));
+  while (box.children.length > PAGE) box.lastElementChild.remove();
+  pagerText();
+}
+function counts(){
+  $('cTime').textContent = fmtClock(elapsedMs());
+  $('cFound').textContent = found.length.toLocaleString(); $('cChecked').textContent = checked.toLocaleString();
+  $('cSaved').textContent = saved.length; $('savedN').textContent = saved.length ? '(' + saved.length + ')' : '';
+  const c = sess ? sess.cfg : S;
+  const progress = !sess ? 0 : (c.exhaustive && sess.size ? (sess.pos || checked) / sess.size : found.length / c.count);
+  $('meter').style.width = Math.min(100, progress * 100) + '%';
+}
+const status = t => $('stText').textContent = t;
+
+function syncControls(){
+  document.querySelectorAll('.mode').forEach(b => b.setAttribute('aria-checked', b.dataset.mode === S.mode));
+  document.querySelectorAll('[data-len]').forEach(b => b.setAttribute('aria-pressed', b.dataset.len === S.len));
+  document.querySelectorAll('[data-list]').forEach(b => b.setAttribute('aria-pressed', b.dataset.list === S.list));
+  $('lenExact').hidden = S.len !== 'exact'; $('lenRange').hidden = S.len !== 'range';
+  if (S.mode === 'pron') S.exhaustive = false;
+  $('wordOpts').hidden = S.mode !== 'words'; $('randOpts').hidden = S.mode !== 'random';
+  $('exhaustiveOpts').hidden = S.mode === 'pron'; $('countOpts').hidden = S.exhaustive;
+  for (const k of ['exact','min','max','count']) if (document.activeElement !== $(k)) $(k).value = S[k];
+  for (const k of ['starts','contains','ends']) if (document.activeElement !== $(k)) $(k).value = S[k];
+  $('digits').checked = S.digits; $('underscore').checked = S.underscore;
+  $('prioritize').checked = S.prioritize; $('skipLocked').checked = S.skipLocked;
+  $('topN').value = S.topN; $('exhaustive').checked = S.exhaustive;
+  if (S.starts || S.contains || S.ends) $('filters').open = true;
+  if (S.mode === 'random') {
+    const n = exhaustiveSize(), eh = $('exHint');
+    eh.className = 'hint' + (n > 2000000 ? ' warn' : '');
+    eh.textContent = n > 2000000
+      ? 'That\'s ' + n.toLocaleString() + ' names, over the 2 million limit (it would take ' + fmtDur(n / SAFE_RATE) + '). Shorten the length or turn off numbers/underscore.'
+      : 'That\'s ' + n.toLocaleString() + ' names' + (S.contains ? ' at most' : '') + ', about ' + fmtDur(n / SAFE_RATE) + ' at Mojang\'s speed limit. Keep the app open; your Mac won\'t go to sleep while it runs.';
+  }
+  const [mn, mx] = range(), h = $('lenHint');
+  h.className = 'hint';
+  if (mn <= 3) { h.textContent = '3-character names are all taken, so this will come up empty.'; h.classList.add('warn'); }
+  else if (mn <= 4 && S.mode !== 'random') h.textContent = '4 letters is very picked over. Expect a slow search.';
+  else if (S.mode === 'words' && S.list === 'common' && mx <= 7) h.textContent = 'Short everyday words are nearly all gone. Try the full dictionary or longer names.';
+  else h.textContent = '';
+  store(); preview();
+}
+
+let pvToken = 0;
+async function preview(){
+  const tok = ++pvToken, chips = $('pvChips');
+  if (S.mode === 'words') { $('pvLabel').textContent = 'Loading word list…'; chips.replaceChildren(); }
+  let st; try { st = await stream(); } catch(e) { if (tok === pvToken) $('pvLabel').textContent = 'Could not load the word list. Is the app still running and online?'; return; }
+  if (tok !== pvToken) return;
+  if (S.mode === 'words') $('exHint').textContent = 'Checks all ' + st.size.toLocaleString() + ' matching words, about ' + fmtDur(st.size / SAFE_RATE) + ' at Mojang\'s speed limit.';
+  const ex = []; for (let i = 0; i < 8; i++) { const n = st.next(); if (!n) break; ex.push(n); }
+  $('pvLabel').textContent = S.mode === 'words'
+    ? (st.size ? st.size.toLocaleString() + ' matching words, for example' : 'No words match these settings')
+    : (ex.length ? 'Example candidates' : 'Nothing fits these filters. Loosen them a bit.');
+  chips.replaceChildren(...ex.map(n => { const s = document.createElement('span'); s.textContent = S.mode === 'random' ? n : cap(n); return s; }));
+}
+
+/* ---------- the search ----------
+   The search runs inside the app (Python), not in this window, so it keeps going at full
+   speed when the window is in the background, covered or minimised. This window shows
+   progress by asking the app every second, and sends it start / pause / resume / clear. */
+const shownName = (n, c) => c.mode === 'random' ? n : cap(n);
+function describe(c){
+  const [mn, mx] = range(c), len = mn === mx ? mn + '-character' : mn + '–' + mx + ' character';
+  const kind = c.mode === 'words' ? 'word' : c.mode === 'pron' ? 'made-up name' : 'random name';
+  return len + ' ' + kind + (c.exhaustive ? ' (every candidate)' : '') + (c.starts ? ', starting "' + c.starts + '"' : '') + (c.contains ? ', containing "' + c.contains + '"' : '') + (c.ends ? ', ending "' + c.ends + '"' : '');
+}
+let sessAt = Date.now(), phase = 'idle', detail = null, pollTimer = null;
+const isRunning = () => !!sess && sess.status === 'running';
+elapsedMs = () => sess ? (sess.elapsed || 0) + (isRunning() && phase !== 'starting' ? Date.now() - sessAt : 0) : 0;
+function pausedText(){
+  const c = sess.cfg, of = c.exhaustive && sess.size ? ' of ' + sess.size.toLocaleString() : '';
+  return 'Paused: ' + describe(c) + ' search. ' + checked.toLocaleString() + of + ' checked, ' + found.length.toLocaleString() + ' found, ' + fmtSpent(elapsedMs()) + ' so far.';
+}
+function statusText(){
+  if (!sess) return 'Ready.';
+  const c = sess.cfg;
+  if (sess.status === 'done') {
+    if (c.exhaustive) return 'Done! Checked all ' + checked.toLocaleString() + ' names in ' + fmtSpent(sess.elapsed) + ' and found ' + found.length.toLocaleString() + ' free.';
+    if (detail === 'ranout') return (c.mode === 'words' ? 'Checked every matching word. ' : 'Ran out of new names for these filters. ') + 'Found ' + found.length + '.';
+    return 'Done! Found ' + found.length + ' free names after checking ' + checked.toLocaleString() + ' (' + fmtSpent(sess.elapsed) + ').';
+  }
+  if (phase === 'error' && typeof detail === 'string') return detail;
+  if (sess.status === 'paused') return pausedText();
+  if (phase === 'starting') return 'Getting ready…';
+  if (phase === 'throttled') return 'Mojang asked us to slow down. Waiting 20 seconds, then carrying on…';
+  if (phase === 'error') return 'Mojang is having trouble (' + detail + '). Retrying in 10 seconds…';
+  if (c.exhaustive) {
+    const sp = speedStats();
+    return 'Checked ' + checked.toLocaleString() + ' of ' + (sess.size || 0).toLocaleString() + (sp && isFinite(sp.left) ? ' · about ' + fmtDur(sp.left) + ' left' : '…');
+  }
+  return 'Checking ' + (Array.isArray(detail) ? detail : []).map(n => shownName(n, c)).join(', ') + '…';
+}
+function setButtons(){
+  const paused = !running && sess && sess.status === 'paused';
+  $('go').textContent = running ? 'Pause' : paused ? 'Resume search' : 'Find names';
+  $('go').classList.toggle('stop', running);
+  $('newSearch').hidden = !paused;
+  $('pausedNote').hidden = !paused;
+}
+async function loadAllFound(){
+  const txt = await (await fetch('/api/found')).text();
+  return txt ? [...new Set(txt.split('\n').filter(Boolean))] : [];  // a crash can repeat one batch
+}
+// Answers from the app are applied strictly in the order they were asked for, and an
+// answer older than one already applied is dropped, so a progress check and a button press
+// that cross paths can never show stale state or add a name twice.
+let reqNo = 0, appliedNo = 0, chain = Promise.resolve();
+function apply(d, no){ chain = chain.then(() => applyNow(d, no)).catch(() => {}); return chain; }
+async function applyNow(d, no){
+  if (no < appliedNo) return;
+  appliedNo = no;
+  phase = d.phase || 'idle'; detail = d.detail;
+  if (!d.session) {
+    if (sess || found.length) { sess = null; found = []; checked = 0; page = 0; renderTiles(); }
+  } else {
+    const fresh = !sess || sess.id !== d.session.id || (d.reset && d.from === 0 && found.length);
+    sess = d.session; sessAt = Date.now(); checked = sess.checked || 0;
+    if (fresh || d.from > found.length) { found = await loadAllFound(); page = 0; renderTiles(); }
+    else if (d.names && d.names.length) {
+      const add = d.names.slice(found.length - d.from);   // skip any we already have
+      for (const n of add) found.push(n);
+      if (add.length) addLive(add);
+    }
+  }
+  running = isRunning(); setButtons(); counts(); status(statusText()); drawSpeedSoon();
+  schedulePoll();
+}
+function schedulePoll(){ clearTimeout(pollTimer); pollTimer = setTimeout(poll, isRunning() ? 1000 : 10000); }
+let polling = false;
+async function poll(){
+  if (polling) return; polling = true;
+  const no = ++reqNo;
+  try {
+    const q = sess ? '?since=' + found.length + '&id=' + encodeURIComponent(sess.id) : '?since=0';
+    await apply(await (await fetch('/api/search' + q)).json(), no);
+  } catch(e) { status('Lost touch with the app. Is it still open?'); schedulePoll(); }
+  polling = false;
+}
+async function act(path, body){
+  clearTimeout(pollTimer);
+  const no = ++reqNo;
+  try {
+    const r = await fetch('/api/search/' + path, {method: 'POST', body: JSON.stringify(body || {})}), d = await r.json();
+    if (!r.ok) { status(d.error || 'Something went wrong.'); schedulePoll(); return; }
+    await apply(d, no);
+  } catch(e) { status('Lost touch with the app. Is it still open?'); schedulePoll(); }
+}
+let replaceArmed = false, armTimer = null;
+function disarm(){ clearTimeout(armTimer); replaceArmed = false; $('newSearch').textContent = 'Start a new search instead'; }
+function startNew(){
+  if (running) return;
+  if (sess && sess.status === 'paused' && found.length && !replaceArmed) {
+    replaceArmed = true; $('newSearch').textContent = 'Click again to start over (the ' + found.length.toLocaleString() + ' found names will be cleared unless starred)';
+    clearTimeout(armTimer); armTimer = setTimeout(disarm, 5000);
+    return;
+  }
+  disarm();
+  tab = 'found'; page = 0; setTab();
+  act('start', {cfg: S});
+}
+function resume(){
+  if (running || !sess || sess.status !== 'paused') return;
+  Object.assign(S, JSON.parse(JSON.stringify(sess.cfg))); syncControls();
+  tab = 'found'; page = 0; setTab(); renderTiles();
+  act('resume');
+}
+function pause(){ if (running) { status('Pausing after this batch…'); act('pause'); } }
+function setTab(){ document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab)); }
+
+/* ---------- speed & finish prediction ---------- */
+const RECENT_MS = 2 * 3600000;  // predictions use the last 2 hours of searching
+function speedStats(){
+  const h = (sess && sess.samples) || [];
+  if (h.length < 2) return null;
+  const c = sess.cfg, byChecked = !!c.exhaustive;
+  const m = byChecked ? 1 : 2, target = byChecked ? sess.size : c.count;
+  const last = h[h.length - 1], first = h[0];
+  let r0 = first; for (const p of h) if (last[0] - p[0] <= RECENT_MS) { r0 = p; break; }
+  const span = (a, b, k) => b[0] > a[0] ? (b[k] - a[k]) / ((b[0] - a[0]) / 1000) : 0;
+  const nowRate = span(r0, last, 1), avgRate = span(first, last, 1), metricRate = span(r0, last, m);
+  const done = byChecked ? (sess.pos || last[1]) : last[2];
+  const left = metricRate > 0 && isFinite(target) ? Math.max(0, target - done) / metricRate : Infinity;
+  return {h, m, byChecked, target, nowRate, avgRate, metricRate, left, done};
+}
+const fmtRate = r => r >= 100 ? Math.round(r).toLocaleString() + '/s' : r.toFixed(1) + '/s';
+function fmtWhen(sec){  // -> [time, 'today' | 'tomorrow' | 'on Thu 10 Dec']
+  const d = new Date(Date.now() + sec * 1000), now = new Date();
+  const hm = d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+  const days = Math.round((new Date(d.toDateString()) - new Date(now.toDateString())) / 86400000);
+  return [hm, days === 0 ? 'today' : days === 1 ? 'tomorrow' : 'on ' + d.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'})];
+}
+function shortNum(v){ return v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M' : v >= 1e3 ? (v / 1e3).toFixed(v >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(Math.round(v)); }
+function shortTime(ms){ const h = ms / 3600000; return h >= 48 ? (h / 24).toFixed(h >= 240 ? 0 : 1).replace(/\.0$/, '') + 'd' : h >= 1 ? (h >= 10 ? Math.round(h) : h.toFixed(1).replace(/\.0$/, '')) + 'h' : Math.round(ms / 60000) + 'm'; }
+function ticks(lo, hi, n){
+  const span = hi - lo || 1, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => span / k <= n) || 10 * mag;
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(v); return out;
+}
+function timeTicks(lo, hi, n){
+  const span = hi - lo, units = [60e3, 300e3, 600e3, 1800e3, 3600e3, 7200e3, 3 * 3600e3, 6 * 3600e3, 12 * 3600e3, 86400e3, 2 * 86400e3, 7 * 86400e3];
+  const step = units.find(u => span / u <= n) || units[units.length - 1];
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v); return out;
+}
+// Draws one line chart into an .fig box. pts: [[x, y]], proj: optional dashed [[x, y], [x, y]].
+function lineChart(box, pts, opt){
+  const svg = box.querySelector('svg'), tip = box.querySelector('.tip');
+  const W = box.clientWidth, H = box.clientHeight; if (!W || !H) return;
+  const narrow = W < 520, L = narrow ? 40 : 52, Rm = narrow ? 12 : 20, T = 26, B = 26;
+  const xs = pts.map(p => p[0]).concat(opt.proj ? [opt.proj[1][0]] : []);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 60000);
+  const ymax = Math.max(1, ...pts.map(p => p[1]), opt.target || 0) * 1.08, y0 = opt.yFromZero ? 0 : 0;
+  const X = v => L + (v - x0) / (x1 - x0) * (W - L - Rm), Y = v => T + (1 - (v - y0) / (ymax - y0)) * (H - T - B);
+  let g = '';
+  for (const v of ticks(y0, ymax, narrow ? 3 : 4)) g += `<line class="grid" x1="${L}" x2="${W - Rm}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${opt.yFmt(v)}</text>`;
+  for (const v of timeTicks(x0, x1, narrow ? 3 : 6)) g += `<text x="${X(v)}" y="${H - 6}" text-anchor="middle">${shortTime(v)}</text>`;
+  if (opt.target) g += `<line class="target" x1="${L}" x2="${W - Rm}" y1="${Y(opt.target)}" y2="${Y(opt.target)}"/><text x="${L + 4}" y="${Y(opt.target) - 5}">${opt.targetLabel}</text>`;
+  const d = pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join('');
+  if (opt.area) g += `<path class="area" d="${d}L${X(pts[pts.length - 1][0])},${Y(0)}L${X(pts[0][0])},${Y(0)}Z"/>`;
+  g += `<path class="ln" d="${d}"/>`;
+  if (opt.proj) {
+    const [a, b] = opt.proj;
+    g += `<path class="proj" d="M${X(a[0])},${Y(a[1])}L${X(b[0])},${Y(b[1])}"/><circle class="dot" cx="${X(b[0])}" cy="${Y(b[1])}" r="5"/>`;
+    g += `<text class="lbl" x="${X(b[0]) - 10}" y="${Y(b[1]) - 9}" text-anchor="end">${opt.projLabel}</text>`;
+  }
+  const lp = pts[pts.length - 1];
+  g += `<circle class="dot" cx="${X(lp[0])}" cy="${Y(lp[1])}" r="4"/>`;
+  g += `<line class="hair" y1="${T}" y2="${H - B}" x1="-10" x2="-10"/><circle class="dot hov" r="5" cx="-10" cy="-10"/><rect x="${L}" y="0" width="${W - L - Rm}" height="${H}" fill="transparent"/>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
+  const hair = svg.querySelector('.hair'), hov = svg.querySelector('.hov');
+  svg.onpointermove = e => {
+    const r = svg.getBoundingClientRect(), mx = e.clientX - r.left;
+    let best = pts[0]; for (const p of pts) if (Math.abs(X(p[0]) - mx) < Math.abs(X(best[0]) - mx)) best = p;
+    hair.setAttribute('x1', X(best[0])); hair.setAttribute('x2', X(best[0]));
+    hov.setAttribute('cx', X(best[0])); hov.setAttribute('cy', Y(best[1]));
+    tip.hidden = false; tip.replaceChildren();
+    const b = document.createElement('b'); b.textContent = opt.tipFmt(best[1]); tip.append(b, document.createTextNode('after ' + fmtClock(best[0]) + ' of searching'));
+    const tx = X(best[0]) + 12, tw = tip.offsetWidth;
+    tip.style.left = (tx + tw > W ? X(best[0]) - tw - 12 : tx) + 'px'; tip.style.top = Math.max(0, Y(best[1]) - 50) + 'px';
+  };
+  svg.onpointerleave = () => { tip.hidden = true; hair.setAttribute('x1', -10); hair.setAttribute('x2', -10); hov.setAttribute('cx', -10); };
+}
+function drawSpeed(){
+  const box = $('speedBox');
+  box.hidden = !sess;
+  if (!sess) return;
+  const st = speedStats();
+  if (!st) {
+    for (const k of ['kNow', 'kAvg', 'kLeft', 'kEnd']) $(k).textContent = '–';
+    $('spNote').textContent = 'The graphs fill in after about a minute of searching.';
+    $('figRate').querySelector('svg').innerHTML = ''; $('figProg').querySelector('svg').innerHTML = ''; $('spRows').replaceChildren();
+    return;
+  }
+  const {h, m, byChecked, target, nowRate, avgRate, left, done} = st;
+  $('kNow').textContent = fmtRate(nowRate); $('kAvg').textContent = fmtRate(avgRate);
+  const finished = sess.status === 'done';
+  $('kLeft').textContent = finished ? 'Done' : isFinite(left) ? fmtDur(left) : '–';
+  const when = isFinite(left) ? fmtWhen(left) : null;
+  $('kEnd').textContent = finished ? fmtClock(sess.elapsed) : when ? when[0] : '–';
+  $('kEndLbl').textContent = finished ? 'total search time' : !when ? 'finish time' : (running ? 'finishes ' : 'finishes, if resumed now, ') + when[1];
+  $('spNote').textContent = finished ? '' : 'Prediction uses your speed over the last 2 hours of searching and assumes it keeps running. Paused time isn\'t counted.';
+  // speed per interval
+  const rate = []; for (let i = 1; i < h.length; i++) { const dt = (h[i][0] - h[i - 1][0]) / 1000; if (dt > 0) rate.push([h[i][0], (h[i][1] - h[i - 1][1]) / dt]); }
+  if (rate.length) lineChart($('figRate'), rate, {yFmt: v => shortNum(v), tipFmt: v => v.toFixed(1) + ' names/s', area: true});
+  // progress + projection
+  const prog = h.map(p => [p[0], p[m]]);
+  const last = prog[prog.length - 1];
+  const showProj = !finished && isFinite(left) && isFinite(target);
+  $('progCap').textContent = (byChecked ? 'Names checked' : 'Free names found') + (showProj ? ', with the predicted finish' : '');
+  lineChart($('figProg'), prog, {yFmt: v => shortNum(v), tipFmt: v => Math.round(v).toLocaleString() + (byChecked ? ' checked' : ' found'),
+    target: isFinite(target) ? target : 0, targetLabel: isFinite(target) ? (byChecked ? 'All ' + target.toLocaleString() : target + ' wanted') : '',
+    proj: showProj ? [last, [last[0] + left * 1000, target]] : null, projLabel: 'Predicted finish'});
+  // table (newest first)
+  const rows = [];
+  for (let i = h.length - 1; i >= 0 && rows.length < 200; i--) {
+    const tr = document.createElement('tr'), dt = i ? (h[i][0] - h[i - 1][0]) / 1000 : 0;
+    for (const v of [fmtClock(h[i][0]), h[i][1].toLocaleString(), h[i][2].toLocaleString(), dt > 0 ? ((h[i][1] - h[i - 1][1]) / dt).toFixed(1) : '–']) { const td = document.createElement('td'); td.textContent = v; tr.append(td); }
+    rows.push(tr);
+  }
+  $('spRows').replaceChildren(...rows);
+}
+let speedTimer = null;
+function drawSpeedSoon(){ if (!speedTimer) speedTimer = setTimeout(() => { speedTimer = null; drawSpeed(); }, 2000); }
+const speedRO = new ResizeObserver(() => drawSpeed());
+speedRO.observe($('figRate')); speedRO.observe($('figProg'));
+$('speedBox').addEventListener('toggle', () => { try { localStorage.setItem('mcnf:speedOpen', $('speedBox').open ? '1' : '0'); } catch(e){} drawSpeed(); });
+try { $('speedBox').open = localStorage.getItem('mcnf:speedOpen') !== '0'; } catch(e) { $('speedBox').open = true; }
+
+/* ---------- events ---------- */
+$('modes').addEventListener('click', e => { const b = e.target.closest('.mode'); if (b) { S.mode = b.dataset.mode; syncControls(); } });
+document.querySelectorAll('[data-len]').forEach(b => b.onclick = () => { S.len = b.dataset.len; syncControls(); });
+document.querySelectorAll('[data-list]').forEach(b => b.onclick = () => { S.list = b.dataset.list; syncControls(); });
+const clampK = (k, v) => k === 'count' ? Math.max(1, Math.min(500, v)) : Math.max(3, Math.min(16, v));
+document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => { const [k, d] = b.dataset.step.split(':'); S[k] = clampK(k, (+S[k] || 0) + +d); syncControls(); });
+for (const k of ['exact','min','max','count']) $(k).addEventListener('change', () => { const v = parseInt($(k).value, 10); S[k] = clampK(k, isNaN(v) ? DEF[k] : v); syncControls(); });
+for (const k of ['starts','contains','ends']) $(k).addEventListener('input', () => { S[k] = $(k).value.toLowerCase().replace(/[^a-z0-9_]/g, ''); syncControls(); });
+for (const k of ['digits','underscore']) $(k).addEventListener('change', () => { S[k] = $(k).checked; syncControls(); });
+$('prioritize').addEventListener('change', () => { S.prioritize = $('prioritize').checked; syncControls(); });
+$('topN').addEventListener('change', () => { S.topN = parseInt($('topN').value, 10) || 0; syncControls(); });
+$('exhaustive').addEventListener('change', () => { S.exhaustive = $('exhaustive').checked; syncControls(); });
+$('skipLocked').addEventListener('change', () => { S.skipLocked = $('skipLocked').checked; syncControls(); });
+$('reroll').onclick = preview;
+$('go').onclick = () => running ? pause() : (sess && sess.status === 'paused') ? resume() : startNew();
+$('newSearch').onclick = startNew;
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; page = 0; setTab(); renderTiles(); });
+$('pgPrev').onclick = () => { page = Math.max(0, page - 1); renderTiles(); };
+$('pgNext').onclick = () => { page++; renderTiles(); };
+let rfTimer = null;
+$('rf').addEventListener('input', () => { clearTimeout(rfTimer); rfTimer = setTimeout(() => { rfText = $('rf').value.trim(); page = 0; renderTiles(); }, 200); });
+$('copyAll').onclick = () => { const l = tab === 'saved' ? saved : found; l.length ? copy(l.join('\n'), 'Copied ' + l.length + ' names') : toast('Nothing to copy yet'); };
+let clearT = null;
+$('clear').onclick = () => {
+  if (tab === 'saved') { if (!saved.length) return; if ($('clear').dataset.sure !== '1') { $('clear').dataset.sure = '1'; $('clear').textContent = 'Really clear saved?'; (clearTimeout(clearT), clearT = setTimeout(() => { $('clear').dataset.sure = ''; $('clear').textContent = 'Clear'; }, 3000)); return; } saved = []; saveNow(); $('clear').dataset.sure = ''; $('clear').textContent = 'Clear'; }
+  else if (!running) {
+    if (sess && sess.status === 'paused' && found.length && $('clear').dataset.sure !== '1') {
+      $('clear').dataset.sure = '1'; $('clear').textContent = 'Clear paused search?';
+      (clearTimeout(clearT), clearT = setTimeout(() => { $('clear').dataset.sure = ''; $('clear').textContent = 'Clear'; }, 3000)); return;
+    }
+    $('clear').dataset.sure = ''; $('clear').textContent = 'Clear';
+    act('clear');
+  }
+  counts(); renderTiles();
+};
+$('tiles').addEventListener('click', e => {
+  const t = e.target.closest('.tag'); if (!t) return; const n = t.dataset.n, a = e.target.closest('[data-a]');
+  if (e.target.closest('.nm') || a?.dataset.a === 'copy') copy(n);
+  else if (a?.dataset.a === 'star') {
+    const i = saved.indexOf(n); i >= 0 ? saved.splice(i, 1) : saved.unshift(n); saveNow(); counts();
+    if (tab === 'saved') renderTiles(); else { view = null; const on = i < 0; a.classList.toggle('on', on); a.textContent = on ? '★' : '☆'; a.setAttribute('aria-pressed', on); toast(on ? 'Saved ' + n : 'Removed ' + n); }
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && running) pause();
+  if (e.key === 'Enter' && !running && !e.target.closest('button,a,summary,select,input[type=checkbox],#rf')) $('go').click();
+});
+
+/* ---------- export ---------- */
+const listNow = () => tab === 'saved' ? saved : found;
+function today(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function kindOf(n){ return /^[a-z]+$/i.test(n) ? 'letters' : /^[a-z0-9]+$/i.test(n) ? 'letters and numbers' : 'with underscore'; }
+async function exportAs(fmt){
+  const l = listNow(); if (!l.length) return toast('Nothing to export yet');
+  if (fmt === 'comma') return copy(l.join(', '), 'Copied ' + l.length + ' names');
+  const name = 'minecraft-names-' + (tab === 'saved' ? 'saved-' : '') + today() + '.' + fmt;
+  const text = fmt === 'csv'
+    ? 'name,length,characters,namemc\n' + l.map(n => [n, n.length, kindOf(n), 'https://namemc.com/search?q=' + n].join(',')).join('\n') + '\n'
+    : l.join('\n') + '\n';
+  if (appApi()) {
+    try { const path = await appApi().save(text, name); if (path) { toast('Saved ' + l.length + ' names'); appApi().reveal(path); } }
+    catch(e) { toast('Could not save the file'); }
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type: fmt === 'csv' ? 'text/csv' : 'text/plain'}));
+  a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Downloaded ' + name);
+}
+const menu = $('exportMenu');
+function showMenu(on){ menu.hidden = !on; $('exportBtn').setAttribute('aria-expanded', on); if (on) menu.querySelector('button').focus(); }
+$('exportBtn').onclick = e => { e.stopPropagation(); showMenu(menu.hidden); };
+menu.addEventListener('click', e => { const b = e.target.closest('[data-fmt]'); if (b) { showMenu(false); exportAs(b.dataset.fmt); } });
+document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('.exp')) showMenu(false); });
+
+/* ---------- phone access (only offered on the Mac itself) ---------- */
+function drawQR(url){
+  const box = $('qr'); box.replaceChildren();
+  if (typeof qrcode !== 'function') { box.hidden = true; return; }
+  const q = qrcode(0, 'M'); q.addData(url); q.make(); box.hidden = false;
+  box.innerHTML = q.createSvgTag({cellSize: 6, margin: 0, scalable: true});
+}
+function showLan(st){
+  $('phOn').hidden = !st.on; $('phToggle').textContent = st.on ? 'Turn off' : 'Turn on';
+  $('phoneBtn').textContent = st.on ? 'Phone access on' : 'Use on phone';
+  if (st.on) { $('phUrl').textContent = st.url; drawQR(st.url); $('phText').textContent = 'Scan this with your phone\'s camera, or type the address. Your phone must be on the same Wi-Fi. It stays on until you turn it off or quit the app.'; }
+  else $('phText').textContent = 'Lets phones and other devices on the same Wi-Fi open Name Finder while it runs on this Mac. Only turn it on at home or on networks you trust.';
+}
+if (['127.0.0.1', 'localhost'].includes(location.hostname)) {
+  $('phoneBtn').hidden = false;
+  fetch('/api/lan').then(r => r.json()).then(showLan).catch(() => {});
+}
+$('phoneBtn').onclick = () => { $('phoneVeil').hidden = false; $('phToggle').focus(); };
+$('phClose').onclick = () => { $('phoneVeil').hidden = true; };
+$('phoneVeil').addEventListener('click', e => { if (e.target.id === 'phoneVeil') $('phoneVeil').hidden = true; });
+$('phToggle').onclick = async () => {
+  const on = $('phToggle').textContent === 'Turn on';
+  try {
+    const r = await fetch('/api/lan', {method:'POST', body: JSON.stringify({on})}), d = await r.json();
+    if (!r.ok) throw new Error(d.error); showLan(d);
+  } catch(e) { $('phText').textContent = 'Couldn\'t turn it on: ' + (e.message || 'unknown error'); }
+};
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('phoneVeil').hidden = true; showMenu(false); } }, true);
+
+setInterval(() => fetch('/api/ping').catch(() => {}), 30000);
+async function boot(){
+  if (LOCAL) {
+    try {
+      const st = await (await fetch('/api/state')).json();
+      if (st && st.version) {
+        if (st.settings) S = Object.assign({...DEF}, st.settings);
+        if (Array.isArray(st.saved)) saved = st.saved;
+      }
+    } catch(e) {}
+    loaded = true;
+  }
+  if (S.skipLocked) lockedNames();
+  syncControls(); renderTiles(); setButtons(); counts();
+  await poll();
+  if (LOCAL) saveNow();
+}
+setInterval(() => { if (running) $('cTime').textContent = fmtClock(elapsedMs()); }, 1000);
+boot();
+}
+</script>
+</body>
+</html>

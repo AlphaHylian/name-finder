@@ -1,0 +1,8 @@
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+# the app's own data (never commit search results)
+state.json*
+found.txt*
+words_*.txt

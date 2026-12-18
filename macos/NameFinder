@@ -1,0 +1,49 @@
+#!/bin/bash
+# Name Finder launcher: finds Python, sets up the app window once, then starts the app.
+RES="$(cd "$(dirname "$0")/../Resources" && pwd)"
+LOG="$HOME/Library/Logs/Name Finder.log"
+mkdir -p "$HOME/Library/Logs"
+exec >>"$LOG" 2>&1
+echo "=== $(date) ==="
+
+say() { /usr/bin/osascript -e "display notification \"$1\" with title \"Name Finder\"" >/dev/null 2>&1; }
+alert() { /usr/bin/osascript -e "display dialog \"$1\" with title \"Name Finder\" buttons {\"$2\"} default button 1 with icon caution" >/dev/null 2>&1; }
+
+works() { [ -x "$1" ] && "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' 2>/dev/null; }
+
+PY=""
+# 1) whatever "python3" means in your Terminal (picks up Homebrew, conda, python.org)
+CAND="$(/bin/zsh -lic 'command -v python3' 2>/dev/null | tail -n 1)"
+works "$CAND" && PY="$CAND"
+# 2) common install locations
+if [ -z "$PY" ]; then
+  for c in /opt/homebrew/bin/python3 /usr/local/bin/python3 \
+           /Library/Frameworks/Python.framework/Versions/Current/bin/python3 \
+           "$HOME/miniconda3/bin/python3" "$HOME/anaconda3/bin/python3" "$HOME/opt/anaconda3/bin/python3"; do
+    if works "$c"; then PY="$c"; break; fi
+  done
+fi
+# 3) Apple's own Python, only if the developer tools are installed (otherwise macOS pops an installer)
+if [ -z "$PY" ] && /usr/bin/xcode-select -p >/dev/null 2>&1 && works /usr/bin/python3; then PY=/usr/bin/python3; fi
+
+if [ -z "$PY" ]; then
+  alert "Name Finder needs Python 3. Get it from python.org/downloads, install it, then open Name Finder again." "OK"
+  open "https://www.python.org/downloads/macos/"
+  exit 1
+fi
+echo "python: $PY"
+
+# The app window needs pywebview; install it once if missing.
+if ! "$PY" -c 'import webview' 2>/dev/null; then
+  say "Setting up the app window. First launch only, about a minute…"
+  "$PY" -m pip install --user --quiet --disable-pip-version-check pywebview \
+    || "$PY" -m pip install --user --quiet --disable-pip-version-check --break-system-packages pywebview \
+    || "$PY" -m pip install --quiet --disable-pip-version-check pywebview
+fi
+
+if "$PY" -c 'import webview' 2>/dev/null; then
+  exec "$PY" "$RES/app.py" --window
+else
+  say "Couldn't set up the app window, so Name Finder will open in your browser instead."
+  exec "$PY" "$RES/app.py" --quit-when-idle
+fi
